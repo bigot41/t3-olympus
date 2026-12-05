@@ -32,8 +32,8 @@ Each profile is a T3 project with its own instructions, and opening a chat in it
 ## Requirements
 
 - Windows 10 or 11
-- [T3 Code](https://t3.codes) desktop app, installed for your user (the default)
-- Python 3.10 or newer, with `pythonw` (the python.org installer includes it)
+- [T3 Code](https://t3.codes) desktop app 0.1.13, installed for your user (the default). The server patches check T3's code before changing it, so after a T3 update the launcher stops with an "Unsupported T3 version" note in `launch-error.txt` until they're updated.
+- Python 3.10 or newer, with `pythonw` (the python.org installer includes it), plus Pillow and ezdxf: `python -m pip install pillow ezdxf`
 - For the hand-off buttons and optional AI card summaries: [Claude Code](https://code.claude.com) signed in (`claude` on your PATH); the hand-off buttons also need Windows Terminal (`wt`)
 
 ## Install

@@ -9,8 +9,16 @@ as "unpacked" in that archive's header and writes a copy with one extra
 archive changes. A T3 update replaces server.asar, so re-run this afterwards.
 """
 import base64, json, pathlib, shutil, struct, sys
-from background_patch import background_agents, lean_titles, sqlite_sidecars
+from background_patch import background_agents, background_schema, lean_titles, sqlite_sidecars, title_messages
 from codex_patch import reasoning_controls
+
+# (a string only one T3 server file contains, the patches for that file), for T3 Code 0.1.13
+SERVER_PATCHES = [
+    ('return fromRunner("ClaudeTextGeneration",', (lean_titles, background_agents, reasoning_controls)),
+    ('function fromRunner(name, run) {', (title_messages,)),
+    ('const REPLACEABLE_SHARED_RUNTIME_ENTRIES', (sqlite_sidecars,)),
+    ('const OrchestratorMcpDelegateTaskResult = Struct({', (background_schema,)),
+]
 
 HERE = pathlib.Path(__file__).parent
 ART = HERE / "art"
@@ -146,17 +154,28 @@ def files():
 
 
 def server_files():
-    """Return the version-checked server overlay for lightweight title requests."""
+    """Return the version-checked server overlays: one per T3 server bundle file that needs a patch.
+
+    T3 0.1.13 splits its server into many files, so each group of patches names its file
+    by a string only that file contains. Any missing or repeated anchor stops the whole patch.
+    """
     header, data = read_asar(BACKUP)
     parts = ["apps", "server", "dist"]
+    sources = {}
     for name, entry in node(header, parts)["files"].items():
-        if not name.startswith("binCli-") or not name.endswith(".mjs"):
-            continue
-        start = int(entry["offset"])
-        source = data[start:start + entry["size"]].decode("utf-8")
-        if 'return fromRunner("ClaudeTextGeneration",' in source:
-            return {pathlib.Path(*parts, name): reasoning_controls(background_agents(sqlite_sidecars(lean_titles(source))))}
-    raise ValueError("Unsupported T3 version: Claude title-generation module not found")
+        if name.endswith(".mjs") and "offset" in entry:
+            start = int(entry["offset"])
+            sources[name] = data[start:start + entry["size"]].decode("utf-8")
+    overlays = {}
+    for locator, steps in SERVER_PATCHES:
+        names = [name for name, source in sources.items() if locator in source]
+        if len(names) != 1:
+            raise ValueError(f"Unsupported T3 version: {locator!r} found in {len(names)} server files")
+        source = overlays.get(names[0], sources[names[0]])
+        for step in steps:
+            source = step(source)
+        overlays[names[0]] = source
+    return {pathlib.Path(*parts, name): text for name, text in overlays.items()}
 
 
 def stage_server():
