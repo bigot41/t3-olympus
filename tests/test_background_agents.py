@@ -5,16 +5,29 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import background_patch, helper, patch
 
 
-SOURCE = '''const OrchestratorMcpDelegateTaskResult = Struct({});
-function endsTaskWait(result) {
-return result.hasPendingQuestion || result.pendingApproval !== null || isTerminalTaskStatus(result.status);
+# The shape of T3 Code 0.1.13's delegated-task wait (server bundle)
+SOURCE = '''function endsTaskWait(result) {
+\treturn result.hasPendingQuestion || result.pendingApproval !== null || isTerminalTaskStatus(result.status);
 }
-const response = {
+function buildResult(task, status) {
+\t\tconst result = {
 \t\t\ttaskId: task.id,
 \t\t\tchildThreadId: task.childThreadId,
-\t\t\tchildRunId: childRun?.id ?? null,
-};
-if (isSome(waited) && isTerminalTaskStatus(waited.value.status)) return waited.value;
+\t\t\tstatus,
+\t\t\thasPendingQuestion: false,
+\t\t\tpendingApproval: null
+\t\t};
+\t\treturn result;
+}
+function awaitTask(taskId, waitForTask, restore, onExit, isSuccess$1, delivered, void_, upgradeWake, isSome, scope, timeoutMs) {
+\t\tconst waited = yield* restore(waitForTask(scope, taskId, timeoutMs)).pipe(onExit((exit) => isSuccess$1(exit) && delivered(exit.value) ? void_ : upgradeWake));
+\t\tif (isSome(waited) && delivered(waited)) return waited.value;
+}
+'''
+SCHEMA = '''import { a as Boolean$1, q as String$1, zn as optional } from "./schema.mjs";
+const OrchestratorMcpDelegateTaskResult = Struct({
+\ttaskId: NodeId,
+});
 '''
 
 
@@ -23,52 +36,93 @@ class ServerPatch(unittest.TestCase):
         result = background_patch.background_agents(SOURCE)
         self.assertEqual(background_patch.background_agents(result), result)
         self.assertIn('result.backgrounded === true', result)
-        self.assertIn('backgrounded: task.completionWake === "always" && !isTerminalTaskStatus(status)', result)
+        self.assertIn('olympusStartWake.get(task.id) !== "always" && task.completionWake === "always" '
+                      '&& !isTerminalTaskStatus(status)', result)
         self.assertIn('backgroundNotice:', result)
         self.assertNotIn('run.interrupt', result)
         self.assertNotIn('thread.stop', result)
         self.assertNotIn('completion-delivery.dispose', result)
 
+    def test_schema_carries_flag_and_notice(self):
+        result = background_patch.background_schema(SCHEMA)
+        self.assertIn('Struct({\n\tbackgrounded: optional(Boolean$1),\n\tbackgroundNotice: optional(String$1),', result)
+        self.assertEqual(background_patch.background_schema(result), result)
+        for source in ('no schema', SCHEMA.replace('zn as optional', 'zn as maybe'), SCHEMA + SCHEMA.split('\n', 1)[1]):
+            with self.subTest(source=source[:40]), self.assertRaises(ValueError):
+                background_patch.background_schema(source)
+
     def test_changed_or_duplicate_anchors_fail_closed(self):
-        for anchor in ('const OrchestratorMcpDelegateTaskResult = Struct({',
-                       'return result.hasPendingQuestion', 'taskId: task.id,',
-                       'if (isSome(waited) && isTerminalTaskStatus(waited.value.status)) return waited.value;'):
+        for anchor in ('return result.hasPendingQuestion', '\t\tconst result = {',
+                       'const waited = yield* restore(',
+                       'if (isSome(waited) && delivered(waited)) return waited.value;'):
             with self.subTest(anchor=anchor), self.assertRaises(ValueError):
                 background_patch.background_agents(SOURCE.replace(anchor, 'changed'))
         with self.assertRaises(ValueError):
             background_patch.background_agents(SOURCE + SOURCE)
 
-    def test_release_predicate_and_tool_reply_keep_child_running(self):
+    def test_only_a_wake_change_during_this_wait_counts_as_backgrounded(self):
         result = background_patch.background_agents(SOURCE)
+        sets = result[result.index('const olympusActiveWaits'):result.index('function endsTaskWait')]
         predicate = re.search(r'function endsTaskWait\(result\) \{.*?\n\}', result, re.S).group()
-        branch = result[result.index('if (isSome(waited)'):]
+        build = re.search(r'function buildResult\(task, status\) \{.*?\n\}', result, re.S).group()
+        wait = re.search(r'function awaitTask\(.*?\n\}', result, re.S).group().replace('function awaitTask', 'function* awaitTask')
         script = '''const assert = require("node:assert/strict");
 const isTerminalTaskStatus = status => ["completed", "failed", "cancelled", "interrupted"].includes(status);
-''' + predicate + '''
+''' + sets + predicate + '\n' + build + '\n' + wait + '''
+const task = { id: "t1", childThreadId: "child", completionWake: "settled_only" };
+// a wait that sees the user's background button: wake goes settled_only -> always while waiting
+const run = (wakeDuringWait) => {
+  let exited = false;
+  const waitForTask = () => {
+    const first = buildResult(task, "running");          // the wait's first read notes the starting wake
+    assert.equal(first.backgrounded, false);
+    task.completionWake = wakeDuringWait;
+    return buildResult(task, "running");
+  };
+  // stands in for an Effect: `yield*` on it gives back the Option T3's wait returns
+  const pipeable = (value) => ({ pipe: (hook) => {
+    const out = { _tag: "Some", value, *[Symbol.iterator]() { return out; } };
+    hook({ ok: true }); exited = true; return out;
+  } });
+  const gen = awaitTask("t1", (...a) => pipeable(waitForTask(...a)), (x) => x, (fn) => fn, (exit) => exit.ok,
+    (w) => w && isTerminalTaskStatus(w.value?.status ?? w.status), "void", "upgrade", (w) => w._tag === "Some", {}, 1000);
+  let step = gen.next();
+  while (!step.done) step = gen.next(step.value);
+  assert.equal(exited, true);
+  return step.value;
+};
+const backgrounded = run("always");
+assert.equal(backgrounded.backgrounded, true);
+assert.equal(backgrounded.status, "running");
+assert.equal(backgrounded.taskId, "t1");
+assert.match(backgrounded.backgroundNotice, /ending this parent reply now/);
+assert.equal(endsTaskWait(backgrounded), true);
+// T3 upgraded the wake after an earlier timeout: a later wait must not count it as the user's button
+task.completionWake = "always";
+const later = run("always");
+assert.equal(later, undefined);
+// outside any wait the flag is never set
+assert.equal(buildResult(task, "running").backgrounded, false);
 const active = { status: "running", hasPendingQuestion: false, pendingApproval: null, backgrounded: false };
 assert.equal(endsTaskWait(active), false);
-assert.equal(endsTaskWait({ ...active, backgrounded: true }), true);
 assert.equal(endsTaskWait({ ...active, hasPendingQuestion: true }), true);
 assert.equal(endsTaskWait({ ...active, pendingApproval: {} }), true);
 assert.equal(endsTaskWait({ ...active, status: "completed" }), true);
-const reply = new Function("waited", "isSome", "isTerminalTaskStatus", ''' + json.dumps(branch) + ''');
-const backgrounded = reply({ value: { ...active, taskId: "same-task", backgrounded: true } }, () => true, isTerminalTaskStatus);
-assert.equal(backgrounded.status, "running");
-assert.equal(backgrounded.taskId, "same-task");
-assert.match(backgrounded.backgroundNotice, /ending this parent reply now/);
 '''
         subprocess.run(['node', '-e', script], check=True, capture_output=True, text=True)
 
     @unittest.skipUnless(patch.BACKUP.exists(), 'no installed T3 archive')
     def test_installed_overlay_is_valid_and_wait_listens_for_policy_updates(self):
-        overlay = next(iter(patch.server_files().values()))
-        self.assertIn(background_patch.AGENTS_MARKER, overlay)
+        overlays = patch.server_files()
+        overlay = next(text for text in overlays.values() if background_patch.AGENTS_MARKER in text)
         self.assertIn('thread: "parent",\n\t\teventType: "subagent.updated"', overlay)
-        self.assertIn('mapEffect$2(() => readTask(scope, taskId, false, true)), filter$3(endsTaskWait)', overlay)
+        self.assertRegex(overlay, r'mapEffect(\$\d+)?\(\(\) => readTask\(scope, taskId, false, true\)\), filter(\$\d+)?\(endsTaskWait\)')
+        self.assertTrue(any(background_patch.SCHEMA_MARKER in text for text in overlays.values()))
         with tempfile.TemporaryDirectory() as folder:
-            target = pathlib.Path(folder) / 'server.mjs'
-            target.write_text(overlay, encoding='utf-8')
-            subprocess.run(['node', '--check', str(target)], check=True, capture_output=True, text=True)
+            for relative, text in overlays.items():
+                target = pathlib.Path(folder) / relative.name
+                target.write_text(text, encoding='utf-8')
+                subprocess.run(['node', '--check', str(target)], check=True, capture_output=True, text=True)
 
 
 class WaitingAgents(unittest.TestCase):
