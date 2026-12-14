@@ -28,6 +28,26 @@ class ServerPatch(unittest.TestCase):
         self.assertNotIn('run.interrupt', result)
         self.assertNotIn('thread.stop', result)
         self.assertNotIn('completion-delivery.dispose', result)
+        linked = SOURCE.replace(
+            '\t\t\tchildThreadId: task.childThreadId,\n\t\t\tchildRunId: childRun?.id ?? null,',
+            '\t\t\tchildThreadId: task.childThreadId,\n'
+            '\t\t\tlink: formatThreadLink(task.childThreadId, childControls.thread.title),\n'
+            '\t\t\tchildRunId: childRun?.id ?? null,',
+        )
+        linked = background_patch.background_agents(linked)
+        self.assertIn('link: formatThreadLink(task.childThreadId, childControls.thread.title)', linked)
+        self.assertIn('backgrounded: task.completionWake === "always"', linked)
+        linked = SOURCE.replace(
+            '\t\t\tchildThreadId: task.childThreadId,\n\t\t\tchildRunId: childRun?.id ?? null,',
+            '\t\t\tchildThreadId: task.childThreadId,\n'
+            '\t\t\tlink: formatThreadLink({\n\t\t\t\tenvironmentId: scope.environmentId,\n'
+            '\t\t\t\tthreadId: task.childThreadId\n\t\t\t}),\n'
+            '\t\t\tchildRunId: childRun?.id ?? null,',
+        )
+        result = background_patch.background_agents(linked)
+        self.assertIn('link: formatThreadLink({\n\t\t\t\tenvironmentId: scope.environmentId,', result)
+        self.assertIn('backgrounded: task.completionWake === "always"', result)
+        self.assertEqual(background_patch.background_agents(result), result)
 
     def test_changed_or_duplicate_anchors_fail_closed(self):
         for anchor in ('const OrchestratorMcpDelegateTaskResult = Struct({',

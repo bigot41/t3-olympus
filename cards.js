@@ -4,7 +4,6 @@
 (() => {
   const { esc } = olympus;
   const seen = {};  // last card per profile, shown while the fresh one loads
-  const loaded = {};  // whether this hover's fresh card has arrived
   const refreshing = new Set();
   const errors = {};
   const versions = {};
@@ -97,8 +96,6 @@
   const DELAY = 1750;
   let timer = null;
   let leaveTimer = null;
-  let entering = false;
-  let pending = null;  // a fresh card that arrived mid-entrance, swapped in once it settles
   const place = (row) => {
     const r = row.getBoundingClientRect();
     card.style.left = r.right + 12 + "px";
@@ -108,7 +105,6 @@
     clearTimeout(timer);
     clearTimeout(leaveTimer);
     hovered = null;
-    pending = null;
     card.classList.remove("on", "enter");
     card.inert = true;
     clearTimeout(card.gone);
@@ -119,7 +115,8 @@
     clearTimeout(leaveTimer);
     if (card.contains(e.target)) return;
     const row = e.target.closest && e.target.closest('[class*="group/project-header"]');
-    const name = row && row.querySelector(".truncate")?.textContent.trim();
+    const title = row && row.querySelector(".truncate")?.textContent.trim();
+    const name = title && !title.includes(" / ") && !row.closest('[data-olympus-project-child]') ? title : null;
     if (!name) {
       if (!card.isConnected) clearTimeout(timer);
       if (hovered) leaveTimer = setTimeout(() => {
@@ -132,32 +129,34 @@
     hide();
     hovered = name;
     currentRow = row;
-    timer = setTimeout(() => {
+    timer = setTimeout(async () => {
+      const version = versions[name] || 0;
+      const reading = (async () => {
+        try {
+          const response = await fetch("http://127.0.0.1:47833/card?name=" + encodeURIComponent(name));
+          const result = await response.json();
+          if (response.ok && result && typeof result.chats === "number" && version === (versions[name] || 0)) {
+            seen[name] = result;
+          }
+        } catch {}
+      })();
+      if (!seen[name]) await reading;
+      if (hovered !== name || currentRow !== row || !seen[name]) return;
       clearTimeout(card.gone);
       card.classList.remove("on", "enter");
-      show(name, seen[name], !loaded[name]);
+      show(name, seen[name], false);
       document.body.append(card);
       card.inert = false;
       place(row);
-      entering = true;
       requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add("on", "enter")));
       setTimeout(() => {
-        entering = false;
         if (hovered !== name) return;
         card.classList.remove("enter");
-        if (pending) { pending(); pending = null; }
       }, 900);
-      loaded[name] = false;
-      const version = versions[name] || 0;
-      fetch("http://127.0.0.1:47833/card?name=" + encodeURIComponent(name)).then((res) => res.json())
-      .then((c) => { if (c && c.chats !== undefined && version === (versions[name] || 0)) seen[name] = c; })
-      .catch(() => {})
-      .finally(() => {
-        loaded[name] = true;
-        if (hovered !== name || !card.isConnected) return;
-        // swap the contents in place, without replaying the entrance
-        const swap = () => { show(name, seen[name], false); place(row); };
-        if (entering) pending = swap; else swap();
+      reading.then(() => {
+        if (hovered !== name || currentRow !== row || !card.isConnected) return;
+        show(name, seen[name], false);
+        place(row);
       });
     }, e.type === "focusin" ? 0 : DELAY);
   };

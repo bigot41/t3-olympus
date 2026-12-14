@@ -11,6 +11,7 @@ archive changes. A T3 update replaces server.asar, so re-run this afterwards.
 import base64, json, pathlib, shutil, struct, sys
 from background_patch import background_agents, lean_titles, sqlite_sidecars
 from codex_patch import reasoning_controls
+from workspace_groups import groups
 
 HERE = pathlib.Path(__file__).parent
 ART = HERE / "art"
@@ -141,7 +142,13 @@ def files():
     modes = json.dumps({g: m for g in GODS if (m := theme_mode(g))})
     js = ((HERE / "olympus.js").read_text(encoding="utf-8").replace("/*GODS*/ {}", gods).replace("/*MODES*/ {}", modes)
           + "".join("\n" + (HERE / f).read_text(encoding="utf-8") for f in
-                    ("cards.js", "turnlogic.js", "turnbox.js", "panel.js", "temporary.js", "split.js", "voice.js", "compact.js", "usage.js", "pets.js", "picture.js", "background.js")))
+                    ("cards.js", "turnlogic.js", "turnbox.js", "panel.js", "temporary.js", "workspaces.js", "split.js", "voice.js", "compact.js", "usage.js", "picture.js", "background.js")))
+    try:
+        workspaces = groups(available_only=True)
+    except (OSError, ValueError) as error:
+        print(f"Project folders unavailable: {error}", file=sys.stderr)
+        workspaces = {}
+    js = js.replace("/*WORKSPACES*/ {}", json.dumps(workspaces).replace("<", "\\u003c"))
     return {"index.html": html, "olympus.css": BASE + "".join(theme_css(g) for g in GODS), "olympus.js": js}
 
 
@@ -155,8 +162,15 @@ def server_files():
         start = int(entry["offset"])
         source = data[start:start + entry["size"]].decode("utf-8")
         if 'return fromRunner("ClaudeTextGeneration",' in source:
-            return {pathlib.Path(*parts, name): reasoning_controls(background_agents(sqlite_sidecars(lean_titles(source))))}
-    raise ValueError("Unsupported T3 version: Claude title-generation module not found")
+            for name_hook, hook in (("lean_titles", lean_titles), ("sqlite_sidecars", sqlite_sidecars),
+                                    ("background_agents", background_agents), ("reasoning_controls", reasoning_controls)):
+                try:
+                    source = hook(source)
+                except ValueError as error:
+                    print(f"Skipping {name_hook}: {error}", file=sys.stderr)
+            return {pathlib.Path(*parts, name): source}
+    print("Skipping server hooks: Claude title-generation module not found", file=sys.stderr)
+    return {}
 
 
 def stage_server():
@@ -210,7 +224,7 @@ def is_patched():
                            (pathlib.Path(str(ASAR) + ".unpacked") / relative).read_text(encoding="utf-8") == text
                            for relative, text in server_files().items())
         return server_ready and is_unpacked() and all((OUT / n).read_text(encoding="utf-8") == t for n, t in files().items())
-    except OSError:
+    except (OSError, ValueError):
         return False
 
 

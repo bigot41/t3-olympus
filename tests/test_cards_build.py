@@ -118,6 +118,17 @@ class Cards(unittest.TestCase):
         self.assertEqual(fresh["does"], first["does"])
         cards_build.haiku.assert_called_once()
 
+    def test_description_prefers_canonical_and_supports_legacy(self):
+        folder = pathlib.Path(self.tmp.name) / "general"
+        folder.mkdir()
+        (folder / "CLAUDE.md").write_text("You handle legacy tasks.", encoding="utf-8")
+        self.assertEqual(cards_build.description("General"), "You handle legacy tasks.")
+        (folder / "AGENTS.md").write_text("You handle canonical tasks.", encoding="utf-8")
+        self.assertEqual(cards_build.description("General"), "You handle canonical tasks.")
+        (folder / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+        self.assertEqual(cards_build.description("General"), "You handle canonical tasks.")
+        cards_build.haiku.assert_not_called()
+
     def test_description_ignores_directives_and_code(self):
         folder = pathlib.Path(self.tmp.name) / "general"
         folder.mkdir()

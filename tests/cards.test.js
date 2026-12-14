@@ -54,7 +54,8 @@ function fixture(data = { chats: 1 }, post = () => Promise.resolve({ ok: true,
     if (!rows.has(name)) {
       const row = { querySelector: () => ({ textContent: name }),
         getBoundingClientRect: () => ({ right: 200, top: 100 }),
-        closest: () => row, focus() { context.document.activeElement = row; } };
+        closest: (selector) => selector.includes("group/project-header") ? row : null,
+        focus() { context.document.activeElement = row; } };
       rows.set(name, row);
     }
     return rows.get(name);
@@ -113,6 +114,32 @@ test("a sustained hover requests once", () => {
   page.enter();
   page.dwell();
   assert.equal(page.count(), 1);
+});
+
+test("nested projects never request or show profile cards on hover or focus", async () => {
+  const page = fixture();
+  page.enter("General / Client project");
+  page.dwell();
+  page.focusRow("General / Client project");
+  await page.settle();
+  assert.equal(page.count(), 0);
+  assert.equal(page.card(), undefined);
+});
+
+test("ordinary projects without a profile card never show a summary", async () => {
+  const page = fixture({});
+  page.enter("Standalone project");
+  page.dwell();
+  await page.settle();
+  assert.equal(page.card(), undefined);
+});
+
+test("new profiles work without a hard-coded name list", async () => {
+  const page = fixture({ chats: 0 });
+  page.enter("New-profile");
+  page.dwell();
+  await page.settle();
+  assert.match(page.html(), /<b>New-profile<\/b>/);
 });
 
 test("the local description and cached AI summary are both visible", async () => {

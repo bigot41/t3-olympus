@@ -23,12 +23,8 @@
 #olympus-temp-label svg { flex: none; width: 14px; height: 14px; color: var(--primary, Highlight); }
 #olympus-temp-label b { font-weight: 600; color: var(--foreground, CanvasText); }
 #olympus-temp-label span { overflow: hidden; text-overflow: ellipsis; }
-#olympus-temp-button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 24px; /* narrow: the row is full */
-  border-radius: 6px; background: none; border: 0; color: inherit; cursor: pointer; opacity: .8; }
-#olympus-temp-button:hover { opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent); }
-/* the extra button costs the Search box its last letters; its right padding gives them back */
-[data-slot="sidebar-inner"] div:has(> span > input[placeholder="Search"]) { padding-right: 2px !important; }
-#olympus-temp-button[aria-pressed="true"] { opacity: 1; color: var(--primary, Highlight);
+#olympus-temp-button { color: var(--sidebar-icon-color, currentColor); }
+#olympus-temp-button[aria-pressed="true"] { color: var(--primary, Highlight);
   background: color-mix(in srgb, var(--primary, Highlight) 18%, transparent); }
 /* while the button picks a project, T3's chooser stays invisible */
 :root[data-olympus-picking] [role="dialog"]:has([role="option"]),
@@ -66,7 +62,8 @@
     } catch { /* helper not running: the next launch clears it */ } finally { removing.delete(thread); }
   };
 
-  const project = () => (document.querySelector('[data-slot="workspace-breadcrumb-text"]') || {}).textContent?.trim();
+  const project = () => (document.querySelector('[data-draft-project-trigger]') ||
+    document.querySelector('[data-slot="workspace-breadcrumb-text"]') || {}).textContent?.trim();
 
   // T3's New thread button opens its project chooser. The button picks an entry there: Temporary to
   // start a temporary chat, or (from inside one) the project you were last in, to go back. The
@@ -82,8 +79,10 @@
   // the first entry match accepts, else (when given) the first one fallback accepts
   const choose = async (match, fallback) => {
     const fresh = document.querySelector('button[aria-label="New thread"]');
-    if (!fresh || picking) return;
+    if (!fresh || picking) return false;
     picking = true;
+    let selected = false;
+    let trigger = null;
     document.documentElement.setAttribute("data-olympus-picking", "");
     try {
       fresh.click();
@@ -91,19 +90,38 @@
         await frame();
         const options = [...document.querySelectorAll('[role="option"]')];
         const option = options.find(match) || (fallback && options.find(fallback));
-        if (option) { option.removeAttribute("data-olympus-hidden"); option.click(); break; }
+        if (option) { option.removeAttribute("data-olympus-hidden"); option.click(); selected = true; break; }
+        const draft = document.querySelector('[data-draft-project-trigger]');
+        if (!trigger && draft && olympus.threadId() === null) { trigger = draft; trigger.click(); }
       }
     } finally {
+      if (!selected && trigger?.getAttribute("aria-expanded") === "true") trigger.click();
       picking = false;
       document.documentElement.removeAttribute("data-olympus-picking");
     }
     olympus.box()?.focus();
+    return selected;
   };
   // shared with olympus.js's New profile button ("Start a chat in it")
-  olympus.pickProject = (title) => choose(isOption(title));
-  const start = () => {
-    fetch(HELPER + "/temporary").catch(() => {});  // makes sure the project exists; no need to wait
-    return choose(isTemporaryOption).then(() => project() === TITLE || wait(300).then(() => choose(isTemporaryOption)));  // T3 still starting: once more
+  olympus.pickProject = async (title) => {
+    if (!(await choose(isOption(title)))) return false;
+    for (const end = performance.now() + 2000; performance.now() < end;) {
+      if (project() === title && olympus.threadId() === null && olympus.box()) return true;
+      await frame();
+    }
+    return false;
+  };
+  const start = async () => {
+    try {
+      const response = await fetch(HELPER + "/temporary");
+      const result = await response.json();
+      if (!response.ok || !result.ready) throw new Error("Temporary project isn't ready.");
+      if (await olympus.pickProject(TITLE)) return true;
+      throw new Error("Couldn't select the Temporary project. Try again.");
+    } catch (error) {
+      olympus.toast?.(olympus.esc(error instanceof TypeError ? "The Olympus helper isn't running." : error.message), true);
+      return false;
+    }
   };
   const leave = () => {
     let last = null;
@@ -154,6 +172,7 @@
       const b = document.createElement("button");
       b.id = "olympus-temp-button";
       b.type = "button";
+      b.className = fresh.className;
       b.innerHTML = ICON;
       b.onclick = (e) => { e.stopPropagation(); (project() === TITLE ? leave : start)(); };
       fresh.after(b);

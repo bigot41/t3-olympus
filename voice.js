@@ -17,6 +17,7 @@
   const call = (path, body) => olympus.post(path, body, true);  // raw audio, not JSON
 
   let rec = null;  // { stream, ctx, node, queue, text }
+  let starting = false;
   const status = (html) => {
     const host = document.querySelector(olympus.COMPOSER);
     let el = document.getElementById("olympus-voice");
@@ -94,6 +95,13 @@
     }
   };
 
+  const toggle = async () => {
+    if (starting) return;
+    if (rec) return stop();
+    starting = true;
+    try { await start(); } finally { starting = false; }
+  };
+
   const button = () => {
     const attach = document.querySelector(`${olympus.COMPOSER} button[aria-label="Attach files"]`);
     if (!attach || document.getElementById("olympus-mic")) return;
@@ -101,13 +109,21 @@
     b.id = "olympus-mic";
     b.className = attach.className;  // T3's own composer button look, in every theme
     b.type = "button";
-    b.title = "Dictate (Claude's speech-to-text)";
+    b.title = "Dictate (Ctrl+Alt+Z)";
     b.setAttribute("aria-label", "Dictate");
+    b.setAttribute("aria-keyshortcuts", "Control+Alt+Z");
     b.innerHTML = MIC;
     if (rec) b.classList.add("on");
-    b.onclick = (e) => { e.preventDefault(); rec ? stop() : start(); };
+    b.onclick = (e) => { e.preventDefault(); toggle(); };
     attach.before(b);
   };
-  addEventListener("keydown", (e) => { if (rec && e.key === "Escape") { e.preventDefault(); stop(); } }, true);
+  addEventListener("keydown", (e) => {
+    if (rec && e.key === "Escape") { e.preventDefault(); stop(); return; }
+    if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.code !== "KeyZ" || e.repeat ||
+        e.getModifierState?.("AltGraph") || !document.getElementById("olympus-mic")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    toggle();
+  }, true);
   olympus.onDom(button);
 })();

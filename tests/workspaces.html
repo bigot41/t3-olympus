@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sidebar grouping regression fixture</title>
+<style>
+  :root { --border: #36383c; font: 14px system-ui; color: #ddd; background: #1b1c20; }
+  body { margin: 24px; }
+  aside { width: 290px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; }
+  ul { list-style: none; padding: 0; }
+  button { border: 0; background: transparent; color: inherit; cursor: pointer; }
+  .header { position: relative; }
+  .control { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; text-align: left; }
+  svg { width: 14px; height: 14px; }
+  .rotate-90 { transform: rotate(90deg); }
+  .truncate { flex: 1; }
+  .badge { background: #393b40; padding: 2px; border-radius: 4px; font-size: 10px; }
+  .new { position: absolute; right: 8px; top: 7px; }
+  [data-native-threads] { margin: 0 0 8px 32px; color: #999; }
+</style>
+<aside data-slot="sidebar-inner"><ul id="projects"></ul></aside>
+<p id="result"></p>
+<span data-slot="workspace-breadcrumb-text" hidden>Dev</span>
+<script>
+  const groups = {
+    Dev: [{ title: "Dev / T3 Olympus", label: "T3 Olympus" }, { title: "Dev / Compaction plugin", label: "Compaction plugin" }],
+    Operations: [{ title: "Operations / Renders", label: "3D renders" }, { title: "Operations / Plans", label: "Floor plans" }],
+  };
+  const list = document.getElementById("projects");
+  window.created = [];
+  for (const title of ["Operations / Plans", "Dev", "Operations / Renders", "Finance", "Operations", "Dev / T3 Olympus", "Dev / Compaction plugin"]) {
+    const item = document.createElement("li");
+    item.dataset.slot = "sidebar-menu-item";
+    item.dataset.title = title;
+    item.innerHTML = '<div class="group/project-header header"><button class="control"><svg class="rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m9 5 7 7-7 7"/></svg><span class="flex shrink-0 badge">DV</span><span class="truncate"></span></button><button class="new" aria-label="New thread">+</button></div><p data-native-threads>Existing chat</p>';
+    item.querySelector(".truncate").textContent = title;
+    item.querySelector(".control").onclick = () => {
+      const open = item.querySelector("svg").classList.toggle("rotate-90");
+      item.querySelector("[data-native-threads]").hidden = !open;
+    };
+    item.querySelector(".new").onclick = () => window.created.push(title);
+    list.append(item);
+  }
+  window.olympus = { onDom(callback) { window.refreshGroups = callback; } };
+  fetch("../workspaces.js").then((response) => response.text()).then((source) => {
+    const script = document.createElement("script");
+    script.textContent = source.replace("/*WORKSPACES*/ {}", JSON.stringify(groups));
+    document.body.append(script);
+    document.getElementById("result").textContent = "Ready: click department arrows, then a project's +.";
+    window.ready = true;
+  });
+</script>

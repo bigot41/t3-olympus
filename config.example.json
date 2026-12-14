@@ -3,6 +3,7 @@
   "profiles_dir": "~/Projects/_profiles",
   "default_profile": "general",
   "remove_empty_projects": false,
+  "preserve_project_workspaces": false,
   "buttons_show_in": "all",
   "folders": {
     "my-website": "marketing",

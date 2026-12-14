@@ -12,7 +12,6 @@
   const cut = (s, n) => { const a = Array.from(s); return a.length > n ? a.slice(0, n).join("") : s; };
   const len = (s) => Array.from(s).length;
   const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const truthy = (v) => Array.isArray(v) ? v.length > 0 : isObj(v) ? Object.keys(v).length > 0 : !!v;
   const isTrue = (v) => v === true || v === 1 || v === "true";
 

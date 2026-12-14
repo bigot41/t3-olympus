@@ -83,9 +83,13 @@ def profiles():
 
 
 def description(name):
-    """Read a short work statement from the profile's CLAUDE.md introduction."""
+    """Read the canonical introduction, falling back to an unmigrated legacy profile."""
     try:
-        with open(os.path.join(PROFILES, name.lower(), "CLAUDE.md"), encoding="utf-8") as source:
+        folder = os.path.join(PROFILES, name.lower())
+        path = os.path.join(folder, "AGENTS.md")
+        if not os.path.exists(path):
+            path = os.path.join(folder, "CLAUDE.md")
+        with open(path, encoding="utf-8") as source:
             intro = re.split(r"(?m)^\s*(?:##\s|```|~~~)", source.read(8192))[0]
     except (OSError, UnicodeError):
         return f"{name} profile."

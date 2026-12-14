@@ -8,3 +8,4 @@ local/
 launch-error.txt
 __pycache__/
 .superpowers/
+custom-frontend/

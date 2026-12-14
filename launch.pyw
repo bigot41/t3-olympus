@@ -11,6 +11,7 @@ import organize, patch, temporary
 
 EXE = patch.RES.parent / "T3 Code (Beta).exe"
 
+
 running = "T3 Code (Beta).exe" in subprocess.run(
     ["tasklist", "/FI", "IMAGENAME eq T3 Code (Beta).exe", "/NH"],
     capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW).stdout
@@ -33,8 +34,5 @@ else:
         (pathlib.Path(__file__).parent / "launch-error.txt").write_text(repr(e), encoding="utf-8")
 # the helper behind the Continue elsewhere / Send to cloud buttons (exits if already running)
 subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "helper.py")], close_fds=True,
-                 creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW)
-# the desktop pets, one per profile (exits if already running)
-subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "pets.pyw")], close_fds=True,
                  creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW)
 subprocess.Popen([str(EXE), *sys.argv[1:]], close_fds=True)

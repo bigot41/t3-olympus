@@ -37,6 +37,8 @@ def target(root, title):
     """(profile, archive) for a thread, or None to leave it where it is."""
     if root.startswith(PROFILES + os.sep) or temporary.is_temporary(root):
         return None  # already in a profile, or a temporary chat that is never kept
+    if CONFIG.get("preserve_project_workspaces") and root and root != P:
+        return None
     if any(m in root for m in CONFIG["archive"]):
         return DEFAULT, True
     if root == P:
@@ -82,7 +84,8 @@ def remove_empty_projects():
     empty = [r[0] for r in con.execute(
         "select p.workspace_root from projection_projects p where p.deleted_at is null and not exists "
         "(select 1 from orchestration_v2_projection_threads t where t.project_id = p.project_id and t.deleted_at is null)")
-        if not r[0].startswith(PROFILES + os.sep) and not temporary.is_temporary(r[0])]
+        if not r[0].startswith(PROFILES + os.sep) and not temporary.is_temporary(r[0])
+        and not CONFIG.get("preserve_project_workspaces")]
     con.close()
     t3 = os.path.join(HOME, ".t3", "bin", "t3.cmd")
     for root in empty:

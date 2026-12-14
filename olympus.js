@@ -99,7 +99,7 @@ window.olympusAbove = (el) => {
     const project = crumb && crumb.textContent.trim();
     if (!project || project === lastProject) return;
     lastProject = project;
-    const god = GODS[project];
+    const god = GODS[project] || GODS[project.split(" / ")[0]];
     const id = expected = god ? "pantheon-" + god : null;
     if (!id) return;
     if (localStorage.getItem(THEME) === id && !localStorage.getItem(HALVES)) return;
@@ -212,7 +212,7 @@ window.olympusAbove = (el) => {
   const svg = d => `<svg class="lucide size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const ICON = {
     phone: svg('<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>'),
-    cloud: svg('<path d="M12 13v8"/><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="m8 17 4-4 4 4"/>'),
+    cloud: svg('<path d="M9 17H6a4 4 0 0 1-.9-7.9A6 6 0 0 1 16.7 8H18a4 4 0 0 1 3.5 2"/><path d="M13 17h9m-4-4 4 4-4 4"/>'),
   };
 
   // The buttons live in the thread details tray (Ctrl+Shift+B), as a section under Workspace.

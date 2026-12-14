@@ -64,6 +64,13 @@ class BackgroundPatch(unittest.TestCase):
         with self.assertRaises(ValueError):
             background_patch.sqlite_sidecars('no shadow home here')
 
+    def test_runner_boundary_without_endregion(self):
+        source = SOURCE.replace("//#endregion\n", 'return fromRunner("CodexTextGeneration", ')
+        result = background_patch.lean_titles(source)
+        self.assertIn("make$267(ordinaryTitle ? String(titleMessage ?? \"\").slice(0, 2000) : prompt)", result)
+        self.assertIn("titleMessage: input.message,", result)
+        self.assertEqual(background_patch.lean_titles(result), result)
+
     def test_unknown_source_fails_closed(self):
         with self.assertRaises(ValueError):
             background_patch.lean_titles("new T3 implementation")

@@ -1,8 +1,8 @@
-# T3 Olympus
+# Olympus
 
-Agent profiles, each with its own Greek god, for the [T3 Code](https://t3.codes) desktop app.
+Olympus — a custom front end for [T3 Code](https://t3.codes) (Nightly) on Windows.
 
-Each profile is a T3 project with its own instructions, and opening a chat in it switches T3 to that profile's god: the statue at the top of the sidebar, the collage at its foot, the big figure over a new chat and the whole colour palette. Add a few extras on top: hand a chat off to your phone or the cloud, and hover a profile to see what it works on.
+It wraps T3 Code in 30 Greek god themes (`custom-frontend-src/` built into `custom-frontend/` via `build_custom_frontend.py`) where each profile switches the app to its own god: the statue at the top of the sidebar, the collage at its foot, the big figure over a new chat, animated ASCII wallpaper and the whole colour palette. On top of that, a local helper (`helper.py`) adds profile hover cards, hand-off buttons, dictation, split view, temporary chats, task list and next-step recaps (`wrapup_mcp.py`), and chat sorting (`organize.py`).
 
 | Dev, under Hephaestus | Strategy, under Athena |
 |---|---|
@@ -14,7 +14,7 @@ Each profile is a T3 project with its own instructions, and opening a chat in it
 - **One god per profile.** Open a chat in Dev and T3 turns to Hephaestus; open one in Strategy and it turns to Athena. Pick a different god with **Ctrl+Alt+A** while you're in a profile and it becomes that profile's god from then on.
 - **Continue elsewhere.** Keeps the same Claude conversation running in the background with Remote Control, so you can pick it up in Claude desktop, claude.ai or the Claude phone app.
 - **Send to cloud.** Claude writes a handoff note from the chat, then starts a Claude Code cloud session with it.
-- **Profile cards.** Rest the mouse on a profile in the sidebar for 1.75 seconds and a card shows its local description, folders and latest chats. Hovering never makes model requests; brief mouseovers don't even request a card from the helper.
+- **Profile cards.** Rest the mouse on a profile in the sidebar for 1.75 seconds and a card shows its local description, folders and latest chats. Project folders do not show cards. Profiles are recognized from the helper's current profile data, not a fixed name list, so newly added profiles work too. Hovering never makes model requests; brief mouseovers don't even request a card from the helper.
 - **Dictation.** A microphone button that types what you say, using Claude Code's own speech-to-text.
 - **Compact button.** A button in the message box compacts the conversation whenever you want; automatic compaction still runs as usual.
 - **Split view.** Drag a chat onto the chat area to open it side by side.
@@ -22,7 +22,6 @@ Each profile is a T3 project with its own instructions, and opening a chat in it
 - **Context and connectors.** The Ctrl+Shift+B tray shows how full the chat's context is and which connectors Claude has.
 - **Task list and next-step box.** As in Claude desktop: a live list of steps while Claude works, then a recap with answer buttons when the turn ends.
 - **New profile button.** A **+** in the sidebar makes a profile, its god and its tools in one go.
-- **Desktop pets.** Each profile's god sits on your desktop as a small medallion that shows when that profile is working, done or waiting on you, even with T3 minimised. Click one to jump to its chat.
 - **Antigravity usage.** The Usage page names Gemini as Antigravity and shows a placeholder bar when Google reports no quota.
 - **Chat sorting.** Chats T3 imports from Claude Code land in one project per folder. T3 Olympus files them into your profiles by rules you set.
 - **Survives T3 updates.** Open T3 from the **T3 Olympus** shortcut and it puts everything back if an update removed it.
@@ -52,7 +51,7 @@ The installer copies the 30 themes into T3, creates `config.json` and `gods.json
 
 A profile is a folder inside `profiles_dir` (default `~/Projects/_profiles`) that is also a T3 project.
 
-The quick way: the **+** next to **Add project** at the top of T3's sidebar. Give the profile a name, a god and a line on what it works on, and tick **Let other chats hand work to it** if you want that. It makes the folder with a `CLAUDE.md` built from that line, adds it to T3, sets its god and turns on the task list and next-step box (about 15 seconds, mostly registering the tools with Claude Code). **Start a chat in it** opens it under its god straight away. A new profile only shows in the sidebar once it has a chat, since the sidebar lists chats.
+The quick way: the **+** next to **Add project** at the top of T3's sidebar. Give the profile a name, a god and a line on what it works on, and tick **Let other chats hand work to it** if you want that. It makes canonical `AGENTS.md` instructions and a one-line `CLAUDE.md` importing them, adds the folder to T3, sets its god and registers the optional Claude tools when available. **Start a chat in it** opens it under its god straight away. A new profile only shows in the sidebar once it has a chat, since the sidebar lists chats.
 
 The same from a terminal:
 
@@ -60,22 +59,32 @@ The same from a terminal:
 python new_profile.py gamedev hephaestus --agent
 ```
 
-`--agent` writes `~/.claude/agents/gamedev.md`, so other chats can hand work to it. Rewrite the `CLAUDE.md` for the role whenever you like.
+`--agent` writes a Claude launcher at `~/.claude/agents/gamedev.md` that reads the canonical instructions. Rewrite `AGENTS.md` for the role; leave `CLAUDE.md` as `@AGENTS.md`. Other providers can use the same canonical file without using Claude's launcher or permission settings. Automatic instruction discovery depends on the provider; explicitly read AGENTS.md when discovery is unavailable.
 
 By hand:
 
-1. Make the folder, for example `~/Projects/_profiles/gamedev`. Copy `profile-template/CLAUDE.md` into it and rewrite it for the role: that file is the agent's instructions.
+1. Make the folder, for example `~/Projects/_profiles/gamedev`. Copy both files from `profile-template/`, then rewrite `AGENTS.md` for the role. `CLAUDE.md` is only the compatibility import.
 2. In T3, add the folder as a project (the folder icon next to **Projects** in the sidebar). It shows up as **Gamedev**.
 3. Open a chat in it, press **Ctrl+Alt+A** and pick its god.
 
 Name one profile `general` (or change `default_profile` in `config.json`): chats that match no rule go there.
+
+### Department and project folders
+
+Optionally create `<profiles_dir>/workspaces.json`, mapping department titles to project lists. Each entry has `label`, `title` (starting with `Department / `), and an existing absolute `root`. Register each root in T3 with that title first. The sidebar visually nests those native project rows beneath their department, controlled by the department's existing disclosure arrow. Departments start collapsed unless the current workspace is one of their projects. Child rows show short labels; project monogram/icon badges are hidden. The compact **Profiles** control below the sidebar search lets you choose a profile and then a project, including profiles hidden by the settled view, without adding chats to the sidebar.
+
+Click a department arrow to reveal its projects. Click a project's arrow/name to expand its existing chats; use the **+ on that project row** to start a new chat in that project's actual workspace. The department's own **+** still starts a planning/triage chat in its profile directory. Choose the provider/model normally in the composer. Grouping does not choose a model, prefill or send messages, move directories/chats, or rebind running threads. Full registered project names remain visible in native pickers and breadcrumbs. This is an Olympus sidebar presentation layer, not native T3 folder metadata; if it is unavailable, the original project rows remain usable.
+
+For a provider that does not automatically load local instructions, start the task with: `Read AGENTS.md in this workspace; if absent, read CLAUDE.md. Follow relevant handoff pointers and do not inspect sibling projects unless needed.` Grouping itself does not change instruction discovery or trust settings.
+
+The chooser is an Olympus overlay, not a native T3 project hierarchy. It loads on the next normal Olympus launch. No model is called to build the groups. Set `preserve_project_workspaces` to true to prevent the launch organizer from consolidating project threads into profiles or removing empty project registrations. Keep separate client/task conversations and read only relevant project instructions; folder grouping alone does not reduce model tokens.
 
 ## Configure
 
 ### Background model usage
 
 Profile cards read a short work statement from the introduction of each profile's
-`CLAUDE.md`, falling back to the profile name if none is recognized. They don't display
+`AGENTS.md` (with a legacy `CLAUDE.md` fallback), falling back to the profile name if none is recognized. They don't display
 the instruction file or its workflow sections. Descriptions, folders, counts and recent
 titles update locally on each sustained hover. Missing caches, content changes, failures
 and elapsed time never trigger model requests. Existing AI summaries stay cached;
@@ -106,6 +115,7 @@ That change loads the next time T3 is quit and opened again.
 | `profiles_dir` | Where your profile folders live. |
 | `default_profile` | Where chats go when no rule matches. |
 | `remove_empty_projects` | `true` to remove T3 projects outside `profiles_dir` once sorting leaves them with no chats. Off by default. |
+| `preserve_project_workspaces` | `true` keeps project-bound threads and empty project registrations in place. Overrides project consolidation/removal; profile and root-inbox sorting still work. Off by default for legacy setups. |
 | `buttons_show_in` | `"all"`, or a list of profile names such as `["Dev", "Marketing"]`, for the hand-off buttons. |
 | `folders` | Folder name, or the start of one, under `projects_dir` → profile. The first match wins, so list sub-folders first. |
 | `topics` | Exact chat title → profile, for chats started in `projects_dir` itself. |
@@ -128,7 +138,7 @@ Open a chat and press **Ctrl+Shift+B**. The tray in the top right has a **Hand o
 
 ## Dictation
 
-The microphone button in the message box works like Claude Code's `/voice`: click it and speak, the words appear above the box as you talk, and click again (or press Esc) to put the text in the message box. Nothing is sent until you press send.
+The microphone button in the message box works like Claude Code's `/voice`: click it or press **Ctrl+Alt+Z** and speak. The words appear above the box as you talk; click or press **Ctrl+Alt+Z** again (or press Esc) to put the text in the message box. Nothing is sent until you press send.
 
 It uses Claude Code's own speech-to-text service, signed in with your Claude Code login (`~/.claude/.credentials.json`). The helper makes the connection, so the login never reaches T3's page. That service is undocumented and meant for Claude Code itself, so a Claude Code update can change or close it. If that happens, dictation shows the error and everything else keeps working. If your Claude Code sign-in has expired, send any message in a Claude chat to renew it.
 
@@ -161,21 +171,6 @@ This targets T3's `delegate_task` **wait mode**, not provider-native subagents o
 
 The feature includes a version-checked server overlay. Restart the Olympus helper and T3 after installing it; a UI reload alone does not replace the running server.
 
-## Desktop pets
-
-Each profile can have a pet: its god on a round medallion, above other windows. Pets spawn in the bottom-right of **the monitor T3 is on**, clear of the taskbar, and follow when T3 moves to another monitor. Saved positions on a different or disconnected monitor are ignored. The pets read T3's own records, so they keep up while T3 is minimised or behind other windows.
-
-Open **Choose pets and sizes…** in the Ctrl+Shift+B tray, right-click any pet, or press **Ctrl+Alt+Shift+P**. Tick just the profiles you want, set a default size from **50–150%**, and optionally override individual pets' sizes. Press **Save** to apply; your choices survive restarts. The chooser remains available even with every pet hidden. New profiles stay hidden after you've saved an explicit selection. Size is relative to your monitor's display scaling, so medallions remain crisp on high-DPI screens.
-
-| The pet shows | Meaning |
-|---|---|
-| Nothing | No chat in the profile is running |
-| Floats, with an amber "..." | A chat is working |
-| Hops and chimes, with a sun | A reply is ready that you haven't seen yet |
-| A pulsing red "!" | Claude is waiting for you, such as for an approval |
-
-Click a pet to bring T3 forward on that chat, or on a new chat in the profile if it has none. Drag one to move it; it remembers where. Point at it for the profile's name, or right-click for **New chat** and **Hide pets**. They close with T3, and reopen whenever T3 is open again. To turn them off for good, choose **Hide pets** or press **Ctrl+Alt+P** in T3: they stay off, even after T3 restarts, until you press **Ctrl+Alt+P** again. They are drawn at your screen's scaling (100%, 125%, 150% and so on) and redraw if it changes.
-
 ## Context and connectors
 
 The Ctrl+Shift+B tray also has a **Context** and **Connectors** section, like Claude desktop's side panel. It shows how full the open chat's context window is, and the connectors (MCP servers) Claude has in that chat's folder, with a green or red dot for whether each one is connected. It refreshes every 20 seconds while the tray is open.
@@ -194,6 +189,17 @@ It comes from a small tool server, `olympus` (`wrapup_mcp.py`), with two tools, 
 python wrapup_mcp.py --register "C:/path/to/folder"
 ```
 
+## Keeping agent context lean
+
+Run `python context_audit.py` for a read-only inventory of profile/project
+instructions, duplicate global skills and configured MCP server names. Add
+`--json` for a metadata export. It never prints config values or memory bodies;
+exports still contain private paths and should stay in ignored `local/`.
+
+See [the context architecture review](docs/CONTEXT-ARCHITECTURE.md) for the scoped
+memory/tool design, Hermes and retrieval research, and a reversible rollout.
+The audit does not change live provider settings or enforce tool isolation.
+
 ## Getting around T3
 
 | Keys | What it does |
@@ -207,8 +213,7 @@ python wrapup_mcp.py --register "C:/path/to/folder"
 | Ctrl+Shift+M / Ctrl+Shift+E | Model / effort |
 | Ctrl+U | Usage and plan limits |
 | Ctrl+Alt+A | Pick a god for the current profile |
-| Ctrl+Alt+P | Turn the desktop pets off or on |
-| Ctrl+Alt+Shift+P | Choose visible pets and their sizes |
+| Ctrl+Alt+Z | Start or stop dictation |
 
 On a picture or a DXF in the files pane, **Mark up** opens it in the browser pane. The pen there is the same one a PDF already uses, and the file is left as it is.
 
@@ -222,12 +227,12 @@ T3 serves its interface from `resources/server.asar`. `patch.py` marks the inter
 
 | File | Purpose |
 |---|---|
+| `build_custom_frontend.py`, `custom-frontend-src/` | Builds `custom-frontend/` for T3 Code's custom frontend mode |
 | `install.py` | One-time setup: themes, config files, shortcuts, Startup entry; `--uninstall` |
 | `launch.pyw` | What the shortcut runs: re-patch if needed, sort chats, start the helper, open T3 |
 | `patch.py` | Adds T3 Olympus to T3, or `--restore` takes it out |
-| `olympus.js`, `cards.js`, `panel.js`, `temporary.js`, `split.js`, `voice.js`, `compact.js`, `usage.js`, `pets.js`, `background.js` | The code that runs inside T3 |
+| `olympus.js`, `cards.js`, `panel.js`, `temporary.js`, `split.js`, `voice.js`, `compact.js`, `usage.js`, `background.js` | The code that runs inside T3 |
 | `olympus-hook.js`, `turnlogic.js`, `turnbox.js` | Task list and next-step box: T3's events, the rules, the drawing |
-| `pets.pyw` | The desktop pets: reads T3's database, draws the medallions, opens chats |
 | `voice.py` | Dictation: streams your microphone to Claude Code's speech-to-text service |
 | `temporary.py` | Temporary chats: the hidden project, file cleanup and database scrub |
 | `tests/` | `python -m unittest discover -s tests -p "test_*.py"` (from `tests/`) and `node --test tests/*.test.js` |
